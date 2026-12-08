@@ -1,0 +1,19 @@
+{
+  "name": "santorini-webgpu",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Photorealistic, continuously animated Santorini caldera environment rendered with Three.js WebGPU + TSL. Client-side only.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "verify": "node tools/verify.mjs"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "vite": "^7.0.0"
+  }
+}

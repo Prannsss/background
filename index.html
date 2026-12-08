@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>Santorini — Caldera (WebGPU)</title>
+	<meta name="description" content="A living, photorealistic Santorini caldera rendered in real time with WebGPU." />
+	<link rel="stylesheet" href="./src/ui/ui.css" />
+</head>
+<body>
+	<div id="app"></div>
+
+	<div id="loading">
+		<div class="loading-title">Santorini</div>
+		<div class="loading-sub">building the caldera…</div>
+	</div>
+
+	<div id="unsupported" hidden>
+		<div class="box">
+			<h1>WebGPU is required</h1>
+			<p>This environment renders exclusively with WebGPU and does not fall back to WebGL.</p>
+			<p class="reason"></p>
+			<p class="hint">Use a current Chrome, Edge or Opera (113+) on desktop, Safari 26+, or Firefox with WebGPU enabled.
+				On Linux Chrome you may need <code>chrome://flags/#enable-unsafe-webgpu</code>.</p>
+		</div>
+	</div>
+
+	<div id="hud" hidden>
+		<div class="clock">
+			<span class="time" id="hud-time">00:00</span>
+			<span class="phase" id="hud-phase">Midnight</span>
+		</div>
+		<div class="panel" id="panel">
+			<div class="row buttons">
+				<button id="btn-pause" title="Pause / resume all animation (Space)">Pause</button>
+				<button id="btn-cycle" title="Freeze / resume the day–night cycle only (C)">Cycle on</button>
+				<button id="btn-atmo" title="Toggle clouds & haze (A)">Atmosphere on</button>
+				<button id="btn-stats" title="Toggle performance statistics (S)">Stats</button>
+			</div>
+			<div class="row">
+				<label for="speed">Cycle</label>
+				<select id="speed">
+					<option value="60">Fast · 1 min</option>
+					<option value="180">Normal · 3 min</option>
+					<option value="300" selected>Cinematic · 5 min</option>
+					<option value="600">Slow · 10 min</option>
+					<option value="1200">Extended · 20 min</option>
+					<option value="86400">Real-time · 24 h</option>
+				</select>
+			</div>
+			<div class="row">
+				<label for="tod">Time</label>
+				<input id="tod" type="range" min="0" max="1439" step="1" value="0" />
+			</div>
+			<div class="row presets">
+				<button data-t="5.75">Dawn</button>
+				<button data-t="9">Morning</button>
+				<button data-t="12">Noon</button>
+				<button data-t="17">Golden</button>
+				<button data-t="18">Sunset</button>
+				<button data-t="19.5">Twilight</button>
+				<button data-t="23">Night</button>
+			</div>
+		</div>
+	</div>
+
+	<pre id="stats" hidden></pre>
+
+	<script type="module" src="./src/main.js"></script>
+</body>
+</html>
