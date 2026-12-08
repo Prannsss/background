@@ -11,7 +11,7 @@ const server = await createServer( { root: process.cwd(), logLevel: 'error', ser
 await server.listen();
 const url = server.resolvedUrls.local[ 0 ];
 const browser = await chromium.launch( { headless: true, args: [ '--enable-unsafe-webgpu', '--enable-features=Vulkan', '--ignore-gpu-blocklist', '--disable-gpu-watchdog' ] } );
-const page = await browser.newPage( { viewport: { width: 640, height: 360 } } );
+const page = await browser.newPage( { viewport: { width: + W, height: + H } } ); // same aspect as the capture (the plant layout reads it)
 let errors = 0;
 page.on( 'pageerror', ( e ) => { if ( errors ++ < 6 ) console.log( 'pageerror: ' + e.message ); } );
 page.on( 'console', ( m ) => { if ( ( m.type() === 'error' || m.type() === 'warning' ) && errors ++ < 12 ) console.log( m.type() + ': ' + m.text().slice( 0, 800 ) ); } );

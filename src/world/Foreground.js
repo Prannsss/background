@@ -179,10 +179,11 @@ export class Foreground {
 		rails.box( 0, 0.5, - 1.4, 0.02, 0.45, 0.02, [ 0.7, 0.7, 0.68 ], 0.25, 3, false );
 		rails.box( 0, 0.5, 1.4, 0.02, 0.45, 0.02, [ 0.7, 0.7, 0.68 ], 0.25, 3, false );
 
-		// overhead pergola beam (top-left corner – carries the bougainvillea)
+		// overhead pergola over the landing (above the frame) – carries the bougainvillea
 		rails.setFrame( ox, F0, oz, 0 );
-		rails.box( - 2.3, 3.05, - 2.4, 1.6, 0.07, 0.07, [ 0.22, 0.13, 0.07 ], 0.8, 0, false );
-		rails.box( - 3.2, 3.05, - 1.2, 0.07, 0.07, 1.4, [ 0.22, 0.13, 0.07 ], 0.8, 0, false );
+		const WOOD = [ 0.22, 0.13, 0.07 ];
+		for ( const z of [ - 1.4, - 2.4 ] ) rails.box( 0, 3.05, z, 4.2, 0.07, 0.07, WOOD, 0.8, 0, false );
+		for ( const x of [ - 3.2, - 1.6, 0, 1.6, 3.2 ] ) rails.box( x, 3.17, - 1.6, 0.05, 0.05, 1.6, WOOD, 0.8, 0, false );
 
 		// ---------------- terrace lighting + wall lamps
 		const strands = [ [ [ - 1.0, 2.2, - 3.2 ], [ 9.0, - 1.6, - 9.5 ] ], [ [ - 1.0, 2.2, - 3.2 ], [ 6.5, - 1.8, - 16.0 ] ], [ [ 9.0, - 1.6, - 9.5 ], [ 6.5, - 1.8, - 16.0 ] ] ];
@@ -216,6 +217,7 @@ export class Foreground {
 		// anchor points for the bougainvillea
 		this.anchors = {
 			pergola: new THREE.Vector3( ox - 2.3, F0 + 3.0, oz - 2.4 ),
+			pergolaY: F0 + 3.0,
 			leftWall: new THREE.Vector3( ox + stairX - 1.45, F0 + 1.1, oz - 1.2 ),
 			rightParapet: new THREE.Vector3( ox + 2.9, F0 + 0.56, oz - 2.4 ),
 			terraceWall: new THREE.Vector3( ox + 9.8, F0 + TER + 0.6, oz - 6.0 ),
