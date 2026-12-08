@@ -216,7 +216,7 @@ export class UI {
 		this.sSun = row( 'Sun elev.' );
 		this.sMoon = row( 'Moon illum.' );
 		this.sExp = row( 'Exposure' );
-		row( 'Backend' ).textContent = r.backend.isWebGPUBackend ? 'WebGPU' : 'unknown';
+		row( 'Backend' ).textContent = r.backend.isWebGPUBackend ? 'WebGPU' : 'WebGL 2 (fallback)';
 		row( 'Adapter' ).textContent = info ? ( [ info.vendor, info.architecture, info.description ].filter( Boolean ).join( ' ' ) || 'n/a' ) : 'n/a';
 		this.sRes = row( 'Resolution' );
 		this._last = { fps: - 1, ms: - 1, calls: - 1, tris: - 1, comp: - 1, min: - 1, day: - 1, sun: - 999, moon: - 1, exp: - 1, w: - 1, h: - 1 };

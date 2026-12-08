@@ -3,7 +3,7 @@ import {
 	Fn, Loop, If, vec2, vec3, vec4, float, uvec2, uint, instanceIndex, textureStore, texture,
 	exp, sqrt, max, min, abs, clamp, mix, smoothstep, normalize, dot, pow, atan, asin, sin, cos,
 	positionWorld, cameraPosition, select, output, length, fract, floor, hash, mx_fractal_noise_float,
-	mx_noise_float, step, sign, cross
+	mx_noise_float, step, sign, cross, uv as quadUV
 } from 'three/tsl';
 import { ATMO } from '../core/AtmosphereModel.js';
 import { U } from './Uniforms.js';
@@ -177,29 +177,54 @@ const integrateSky = /*@__PURE__*/ Fn( ( [ dir ] ) => {
 
 export class Atmosphere {
 
-	constructor() {
+	/**
+	 * @param {object} [opts]
+	 * @param {boolean} [opts.webgl] build the LUT with a full-screen fragment pass
+	 *   (WebGL 2 fallback: no storage textures / compute writes there)
+	 */
+	constructor( opts = {} ) {
 
-		const lut = new THREE.StorageTexture( LUT_W, LUT_H );
-		lut.type = THREE.HalfFloatType;
-		lut.format = THREE.RGBAFormat;
-		lut.minFilter = THREE.LinearFilter;
-		lut.magFilter = THREE.LinearFilter;
-		lut.generateMipmaps = false;
-		lut.wrapS = THREE.RepeatWrapping;
-		lut.wrapT = THREE.ClampToEdgeWrapping;
-		this.lutTexture = lut;
+		this.webgl = opts.webgl === true;
 
-		this.computeNode = Fn( () => {
+		if ( this.webgl ) {
 
-			const idx = instanceIndex;
-			const x = idx.mod( LUT_W );
-			const y = idx.div( LUT_W );
-			const uv = vec2( float( x ).add( 0.5 ).div( LUT_W ), float( y ).add( 0.5 ).div( LUT_H ) );
-			const dir = lutUVToDir( uv );
-			const L = integrateSky( dir );
-			textureStore( lut, uvec2( x, y ), vec4( L, 1 ) ).toWriteOnly();
+			const rt = new THREE.RenderTarget( LUT_W, LUT_H, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false } );
+			const t = rt.texture;
+			t.minFilter = THREE.LinearFilter;
+			t.magFilter = THREE.LinearFilter;
+			t.wrapS = THREE.RepeatWrapping;
+			t.wrapT = THREE.ClampToEdgeWrapping;
+			this.lutTarget = rt;
+			this.lutTexture = t;
+			const mat = new THREE.MeshBasicNodeMaterial();
+			mat.fragmentNode = Fn( () => vec4( integrateSky( lutUVToDir( quadUV() ) ), 1 ) )();
+			this.lutQuad = new THREE.QuadMesh( mat );
 
-		} )().compute( LUT_W * LUT_H, [ 64 ] );
+		} else {
+
+			const lut = new THREE.StorageTexture( LUT_W, LUT_H );
+			lut.type = THREE.HalfFloatType;
+			lut.format = THREE.RGBAFormat;
+			lut.minFilter = THREE.LinearFilter;
+			lut.magFilter = THREE.LinearFilter;
+			lut.generateMipmaps = false;
+			lut.wrapS = THREE.RepeatWrapping;
+			lut.wrapT = THREE.ClampToEdgeWrapping;
+			this.lutTexture = lut;
+
+			this.computeNode = Fn( () => {
+
+				const idx = instanceIndex;
+				const x = idx.mod( LUT_W );
+				const y = idx.div( LUT_W );
+				const uv = vec2( float( x ).add( 0.5 ).div( LUT_W ), float( y ).add( 0.5 ).div( LUT_H ) );
+				const dir = lutUVToDir( uv );
+				const L = integrateSky( dir );
+				textureStore( lut, uvec2( x, y ), vec4( L, 1 ) ).toWriteOnly();
+
+			} )().compute( LUT_W * LUT_H, [ 64 ] );
+
+		}
 
 		this.skyDome = this._createSkyDome();
 
@@ -207,7 +232,18 @@ export class Atmosphere {
 
 	update( renderer ) {
 
-		renderer.compute( this.computeNode );
+		if ( this.webgl ) {
+
+			const prev = renderer.getRenderTarget();
+			renderer.setRenderTarget( this.lutTarget );
+			this.lutQuad.render( renderer );
+			renderer.setRenderTarget( prev );
+
+		} else {
+
+			renderer.compute( this.computeNode );
+
+		}
 
 	}
 

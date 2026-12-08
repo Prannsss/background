@@ -51,19 +51,28 @@ export class App {
 
 	async init() {
 
+		// WebGPU by default; WebGL 2 only when main.js found no usable WebGPU adapter.
+		// Without EXT_clip_control WebGL cannot reverse depth: use a logarithmic depth
+		// buffer instead (the scene spans 8 cm .. 100 km).
+		const webgl = this.options.webgl === true;
+		const reversed = ! webgl || this.options.clipControl === true;
 		const renderer = new THREE.WebGPURenderer( {
 			antialias: false,
 			powerPreference: 'high-performance',
-			reversedDepthBuffer: true
+			forceWebGL: webgl,
+			reversedDepthBuffer: reversed,
+			logarithmicDepthBuffer: ! reversed
 		} );
 
 		await renderer.init();
 
-		if ( renderer.backend.isWebGPUBackend !== true ) {
+		if ( ! webgl && renderer.backend.isWebGPUBackend !== true ) {
 
-			throw new Error( 'WebGPU backend could not be initialised (refusing to fall back to WebGL).' );
+			throw new Error( 'WebGPU backend could not be initialised.' );
 
 		}
+
+		this.isWebGL = renderer.backend.isWebGPUBackend !== true;
 
 		const dpr = this.options.pixelRatio ?? Math.min( window.devicePixelRatio, 1.5 );
 		renderer.setPixelRatio( dpr );
@@ -87,7 +96,7 @@ export class App {
 		this.camera = camera;
 
 		// atmosphere
-		this.atmosphere = new Atmosphere();
+		this.atmosphere = new Atmosphere( { webgl: this.isWebGL } );
 		setLUT( this.atmosphere.lutTexture );
 		if ( ! SKIP.has( 'sky' ) ) scene.add( this.atmosphere.skyDome );
 		if ( ! SKIP.has( 'fog' ) ) scene.fogNode = createAerialPerspective();

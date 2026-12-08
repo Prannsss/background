@@ -129,3 +129,13 @@ input[type="range"] { width: 210px; accent-color: #f3c58a; }
 }
 
 #stats[hidden] { display: none; }
+
+/* WebGL 2 fallback notice (top-centre, fades out) */
+#notice {
+	position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 20;
+	max-width: min(640px, 90vw); padding: 9px 16px; border-radius: 8px;
+	background: rgba(20, 18, 24, 0.72); color: #f3ece4; font-size: 13px; line-height: 1.45;
+	backdrop-filter: blur(6px); transition: opacity 1.2s ease; pointer-events: none;
+}
+#notice[hidden] { display: none; }
+#notice.fade { opacity: 0; }

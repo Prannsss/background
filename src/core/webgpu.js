@@ -1,7 +1,8 @@
 /**
- * Strict WebGPU detection. The app never falls back to WebGL: if WebGPU is
- * not available (no navigator.gpu, no adapter, or device creation fails),
- * a clear message is shown instead.
+ * WebGPU detection. When WebGPU is not usable (no navigator.gpu, no adapter,
+ * insecure context) main.js falls back to the WebGL 2 backend of
+ * WebGPURenderer and says so on screen; only if WebGL 2 is missing too is
+ * the "unsupported" message shown.
  */
 export async function detectWebGPU() {
 
@@ -32,6 +33,44 @@ export async function detectWebGPU() {
 		return { ok: false, reason: 'Requesting a WebGPU adapter failed: ' + ( e && e.message ? e.message : String( e ) ) };
 
 	}
+
+}
+
+/** WebGL 2 availability (+ EXT_clip_control, needed for a reversed depth buffer) */
+export function detectWebGL2() {
+
+	try {
+
+		const gl = document.createElement( 'canvas' ).getContext( 'webgl2' );
+		if ( ! gl ) return { ok: false };
+		const clipControl = gl.getExtension( 'EXT_clip_control' ) !== null;
+		const dbg = gl.getExtension( 'WEBGL_debug_renderer_info' );
+		const description = dbg ? String( gl.getParameter( dbg.UNMASKED_RENDERER_WEBGL ) ) : '';
+		const lose = gl.getExtension( 'WEBGL_lose_context' );
+		if ( lose ) lose.loseContext();
+		return { ok: true, clipControl, adapterInfo: { vendor: '', architecture: '', description } };
+
+	} catch ( e ) {
+
+		return { ok: false };
+
+	}
+
+}
+
+/** non-blocking banner shown when running on the WebGL 2 fallback */
+export function showNotice( text, ms = 9000 ) {
+
+	const el = document.getElementById( 'notice' );
+	if ( ! el ) return;
+	el.textContent = text;
+	el.hidden = false;
+	setTimeout( () => el.classList.add( 'fade' ), ms );
+	setTimeout( () => {
+
+		el.hidden = true;
+
+	}, ms + 1400 );
 
 }
 

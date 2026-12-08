@@ -17,13 +17,15 @@
 
 	<div id="unsupported" hidden>
 		<div class="box">
-			<h1>WebGPU is required</h1>
-			<p>This environment renders exclusively with WebGPU and does not fall back to WebGL.</p>
+			<h1>WebGPU or WebGL 2 is required</h1>
+			<p>This environment renders with WebGPU, or with WebGL 2 as a fallback. Neither is available here.</p>
 			<p class="reason"></p>
 			<p class="hint">Use a current Chrome, Edge or Opera (113+) on desktop, Safari 26+, or Firefox with WebGPU enabled.
 				On Linux Chrome you may need <code>chrome://flags/#enable-unsafe-webgpu</code>.</p>
 		</div>
 	</div>
+
+	<div id="notice" hidden></div>
 
 	<div id="hud" hidden>
 		<div class="panel" id="panel">
