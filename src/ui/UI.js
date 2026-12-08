@@ -46,8 +46,6 @@ export class UI {
 
 		this.app = app;
 		this.hud = document.getElementById( 'hud' );
-		this.timeEl = document.getElementById( 'hud-time' );
-		this.phaseEl = document.getElementById( 'hud-phase' );
 		this.btnPause = document.getElementById( 'btn-pause' );
 		this.btnCycle = document.getElementById( 'btn-cycle' );
 		this.btnAtmo = document.getElementById( 'btn-atmo' );
@@ -57,7 +55,6 @@ export class UI {
 		this.statsEl = document.getElementById( 'stats' );
 
 		this.lastMinute = - 1;
-		this.lastPhase = null;
 		this.dragging = false;
 		this.atmo = true;
 		this.statsVisible = false;
@@ -241,16 +238,7 @@ export class UI {
 		if ( minute !== this.lastMinute ) {
 
 			this.lastMinute = minute;
-			this.timeEl.textContent = TIME_STR[ minute ];
 			if ( ! this.dragging ) this.tod.value = INT_STR[ minute ];
-
-		}
-
-		const label = app.env.phaseLabel;
-		if ( label !== this.lastPhase ) {
-
-			this.lastPhase = label;
-			this.phaseEl.textContent = label;
 
 		}
 

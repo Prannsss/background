@@ -65,15 +65,7 @@ html, body {
 #hud[hidden] { display: none; }
 #hud:hover, #hud.active { opacity: 1; }
 
-.clock {
-	display: flex;
-	align-items: baseline;
-	gap: 10px;
-	text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
-}
 
-.clock .time { font-size: 26px; font-weight: 200; font-variant-numeric: tabular-nums; letter-spacing: 0.06em; }
-.clock .phase { font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; opacity: 0.8; }
 
 .panel {
 	display: flex;

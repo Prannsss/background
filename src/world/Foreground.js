@@ -10,7 +10,7 @@ import { createWindowMesh, mkWin } from './Village.js';
  * Hand-composed foreground reproducing the reference photograph's viewpoint:
  * the camera stands on a whitewashed landing at the top of a stone stair
  * that descends along an ochre wall on the left; a tall white gate pillar,
- * low rounded parapets, a cream church dome with its cross, and a
+ * low rounded parapets, a blue church dome with its cross, and a
  * restaurant terrace a storey below with rattan chairs, white tables,
  * parasols, potted agaves, black iron railings and string lights.
  *
@@ -21,7 +21,7 @@ const WHITE = [ 0.87, 0.86, 0.83 ];
 const WHITE_WARM = [ 0.86, 0.83, 0.77 ];
 const OCHRE = [ 0.80, 0.58, 0.22 ];
 const STONE = [ 0.62, 0.52, 0.40 ];
-const CREAM_DOME = [ 0.66, 0.55, 0.40 ];
+const DOME_BLUE = [ 0.01, 0.10, 0.42 ]; // same Aegean blue as the village domes
 const IRON = [ 0.03, 0.03, 0.03 ];
 const BRASS = [ 0.75, 0.62, 0.30 ];
 
@@ -83,10 +83,10 @@ export class Foreground {
 		// ---------------- tall white gate pillar with capital (centre-left)
 		const px = - 1.85, pz = - 3.3;
 		g.roundedBox( px, ( 2.2 + TER ) / 2, pz, 0.34, ( 2.2 - TER ) / 2, 0.34, 0.06, WHITE, 0.86, 0, true, TER );
-		g.roundedBox( px, 2.32, pz, 0.44, 0.12, 0.44, 0.04, WHITE, 0.86, 0, true, TER );
+		g.roundedBox( px, 2.32, pz, 0.44, 0.12, 0.44, 0.04, WHITE, 0.86, 0, false, TER );
 		// arch springing from the pillar to the ochre wall (gateway over the stair)
 		g.vault( ( px + stairX - 1.4 ) / 2, 1.55, pz, ( stairX - 1.4 - px ) / - 2 + 0.05, 0.6, 0.3, WHITE, 0.86, TER, 14 );
-		g.roundedBox( ( px + stairX - 1.4 ) / 2, 2.35, pz, ( px - stairX + 1.4 ) / 2 + 0.3, 0.12, 0.32, 0.05, WHITE, 0.86, 0, true, TER );
+		g.roundedBox( ( px + stairX - 1.4 ) / 2, 2.30, pz, ( px - stairX + 1.4 ) / 2 + 0.3, 0.17, 0.32, 0.05, WHITE, 0.86, 0, false, TER );
 
 		// ---------------- restaurant terrace below
 		const terrace = { x0: - 2.0, x1: 9.0, z0: - 3.0, z1: - 17.0 };
@@ -158,12 +158,12 @@ export class Foreground {
 		props.pots.add( ox + 2.6, F0 + 0.56, oz - 2.38, 0, 0.75, 0.75, 0.75, [ 0.45, 0.18, 0.08 ] );
 		props.shrubs.add( ox + 2.6, F0 + 0.95, oz - 2.38, 1, 0.25, 0.3, 0.25, [ 0.08, 0.14, 0.04 ] );
 
-		// ---------------- cream church dome with cross (centre-left, below)
+		// ---------------- blue church dome with cross (centre-left, below)
 		const dx = - 4.6, dz = - 13.5, dr = 2.6;
 		const dBase = TER - 1.0;
 		g.roundedBox( dx, ( dBase + TER - 4 ) / 2, dz, dr + 0.6, ( dBase - TER + 4 ) / 2, dr + 0.6, 0.12, WHITE, 0.86, 0, true, TER - 4 );
 		g.cylinder( dx, dBase, dz, dr, 0.9, WHITE, 0.86, 0, TER - 4, 36, false );
-		g.dome( dx, dBase + 0.9, dz, dr, dr * 1.05, CREAM_DOME, 0.8, 0, TER - 4, 16, 40 );
+		g.dome( dx, dBase + 0.9, dz, dr, dr * 1.05, DOME_BLUE, 0.3, 0, TER - 4, 16, 40 );
 		g.cylinder( dx, dBase + 0.9 + dr * 1.05 - 0.05, dz, 0.18, 0.35, WHITE, 0.8, 0, TER, 12, true );
 		g.box( dx, dBase + 1.25 + dr * 1.05 + 0.55, dz, 0.035, 0.55, 0.035, BRASS, 0.35, 3, false );
 		g.box( dx, dBase + 1.25 + dr * 1.05 + 0.78, dz, 0.24, 0.035, 0.035, BRASS, 0.35, 3, false );
