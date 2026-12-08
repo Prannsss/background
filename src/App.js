@@ -65,6 +65,14 @@ export class App {
 			logarithmicDepthBuffer: ! reversed
 		} );
 
+		// device lost (driver watchdog reset, e.g. DXGI_ERROR_DEVICE_HUNG): let main.js recover
+		renderer.onDeviceLost = ( info ) => {
+
+			renderer._onDeviceLost( info );
+			if ( this.options.onDeviceLost ) this.options.onDeviceLost( info );
+
+		};
+
 		await renderer.init();
 
 		if ( ! webgl && renderer.backend.isWebGPUBackend !== true ) {

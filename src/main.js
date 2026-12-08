@@ -39,8 +39,13 @@ async function main() {
 	watchErrors();
 
 	const params = new URLSearchParams( location.search );
-	const forceGL = params.get( 'webgl' ) === '1';
-	let support = forceGL ? { ok: false, reason: 'WebGL 2 forced with ?webgl=1.' } : await detectWebGPU();
+	// a WebGPU device that was lost on this browser before (GPU watchdog reset) is not retried;
+	// ?webgpu=1 clears that memory and tries again
+	const LOST_KEY = 'santorini.webgpuLost';
+	if ( params.get( 'webgpu' ) === '1' ) localStorage.removeItem( LOST_KEY );
+	const lostBefore = localStorage.getItem( LOST_KEY ) !== null && ! params.has( 'capture' );
+	const forceGL = params.get( 'webgl' ) === '1' || lostBefore;
+	let support = forceGL ? { ok: false, reason: lostBefore ? 'The WebGPU device crashed on this browser before (GPU reset); add ?webgpu=1 to retry it.' : 'WebGL 2 forced with ?webgl=1.' } : await detectWebGPU();
 	let webgl = false, clipControl = false;
 
 	if ( ! support.ok ) {
@@ -92,6 +97,15 @@ async function main() {
 		webgl,
 		clipControl,
 		dynRes: params.get( 'dynres' ) !== '0' && ! params.has( 'dpr' ),
+		onDeviceLost: () => {
+
+			// WebGPU device reset by the driver: remember it and restart on WebGL 2
+			if ( webgl || params.has( 'capture' ) ) return;
+			localStorage.setItem( LOST_KEY, String( Date.now() ) );
+			showNotice( 'The GPU reset the WebGPU device – restarting with WebGL 2…', 4000 );
+			setTimeout( () => location.reload(), 1200 );
+
+		},
 		pixelRatio: params.has( 'dpr' ) ? parseFloat( params.get( 'dpr' ) ) : undefined
 	} );
 

@@ -26,8 +26,10 @@ export async function detectWebGPU() {
 		// a CPU adapter (WARP / "Microsoft Basic Render Driver", SwiftShader) cannot run this scene:
 		// frames exceed the OS GPU watchdog (DXGI_ERROR_DEVICE_HUNG). Prefer WebGL 2 on the real GPU.
 		const ai = adapter.info || {};
-		const soft = ai.isFallbackAdapter === true || adapter.isFallbackAdapter === true ||
+		// browsers often hide `description`; WARP then only shows as vendor "microsoft" (PCI 0x1414)
+		const soft = ai.isFallbackAdapter === true || adapter.isFallbackAdapter === true || /^microsoft$/i.test( ai.vendor || '' ) ||
 			/basic render|swiftshader|llvmpipe|warp/i.test( ( ai.description || '' ) + ' ' + ( ai.vendor || '' ) + ' ' + ( ai.device || '' ) );
+		console.info( 'WebGPU adapter:', JSON.stringify( { vendor: ai.vendor, architecture: ai.architecture, device: ai.device, description: ai.description, fallback: ai.isFallbackAdapter } ) );
 		const allowSoft = /[?&](software=1|capture=)/.test( location.search );
 		if ( soft && ! allowSoft ) return { ok: false, reason: 'WebGPU is only available through a software (CPU) adapter' + ( ai.description ? ' (' + ai.description + ')' : '' ) + '.' };
 		// keep a reference: letting the probe adapter be garbage-collected can drop the GPU instance in some Chromium builds
