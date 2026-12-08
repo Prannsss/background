@@ -123,13 +123,21 @@ phase = anchorPhase + (now − anchorReal) / cycleSeconds      // 0 = 00:00, 0.2
 
 ## Zero-allocation per-frame architecture
 
-- All scratch objects (vectors, arrays, wave samples) are created once.
-- `update()` methods only write numbers into existing objects (`uniform.value.set(...)`), and there are no closures in the frame loop.
-- All HUD strings are precomputed: 1 440 `HH:MM` labels and number tables. The DOM is only touched when a displayed value changes.
-- The petals live on the GPU, so the CPU writes 2 uniforms for 420 particles.
-- `npm run verify` checks this with the V8 sampling heap profiler (see below).
+Nothing is created per frame. Avoiding `new`, array literals and closures is not enough in V8, though: **doubles get boxed into heap objects (HeapNumbers)** in a few non-obvious cases. Profiling found these, and the code avoids them:
 
-Scope: this covers the application's own per-frame code. Three.js's renderer internals (`renderer.render`, `compute`) are third-party, and are excluded from the audit by stubbing them out.
+| Pattern that allocates | What the code does instead |
+|---|---|
+| A freshly computed double passed as an argument to a function V8 does not inline (e.g. the atmosphere ray-march helpers) | Inputs and outputs go through module-level `Float64Array` scratch buffers (`skyRadiance(dir, light, out)`, `sampleWaves(io)`) |
+| Writing a number to a scalar uniform's `.value` (a field that holds objects for other uniforms, so V8 keeps it tagged) | Per-frame scalars are packed into three `vec4` uniforms (`U.f0..f2`); shaders use swizzles (`U.time = f0.x`), and the CPU writes `U.f0.value.x = …` |
+| `Vector3.set` / `Color.setRGB` / `Euler.set` with computed arguments | Component writes (`v.x = …`) and `quaternion.setFromEuler(euler)` |
+| Plain `{x, y, z}` objects whose hidden class gets generalised to tagged fields elsewhere in the app | Sun and moon directions are `Float64Array`s |
+| A small-integer `0` in a field that later holds doubles | Fields that hold doubles start as non-integer doubles |
+
+Other measures:
+- The HUD's strings are precomputed (1 440 `HH:MM` labels and number tables), and the DOM is only written when a displayed value changes.
+- The petals are simulated entirely on the GPU. The CPU writes one `vec4` per frame for 420 particles.
+
+**Scope.** This covers the application's own per-frame code: clock, ephemeris, atmosphere model, uniforms, lights, wind, boats, camera, petal dispatch, and the HUD with stats. Three.js's `renderer.render` / `renderer.compute` internals are third-party, and the audit stubs them out.
 
 ## Verification
 
