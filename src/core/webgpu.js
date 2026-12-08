@@ -23,6 +23,13 @@ export async function detectWebGPU() {
 		if ( location.search.includes( 'noprobe' ) ) return { ok: true, adapterInfo: {} };
 		const adapter = await navigator.gpu.requestAdapter( { powerPreference: 'high-performance' } );
 		if ( ! adapter ) return { ok: false, reason: 'No suitable GPU adapter was found (WebGPU may be disabled or blocklisted).' };
+		// a CPU adapter (WARP / "Microsoft Basic Render Driver", SwiftShader) cannot run this scene:
+		// frames exceed the OS GPU watchdog (DXGI_ERROR_DEVICE_HUNG). Prefer WebGL 2 on the real GPU.
+		const ai = adapter.info || {};
+		const soft = ai.isFallbackAdapter === true || adapter.isFallbackAdapter === true ||
+			/basic render|swiftshader|llvmpipe|warp/i.test( ( ai.description || '' ) + ' ' + ( ai.vendor || '' ) + ' ' + ( ai.device || '' ) );
+		const allowSoft = /[?&](software=1|capture=)/.test( location.search );
+		if ( soft && ! allowSoft ) return { ok: false, reason: 'WebGPU is only available through a software (CPU) adapter' + ( ai.description ? ' (' + ai.description + ')' : '' ) + '.' };
 		// keep a reference: letting the probe adapter be garbage-collected can drop the GPU instance in some Chromium builds
 		window.__probeAdapter = adapter;
 		const info = adapter.info || {};

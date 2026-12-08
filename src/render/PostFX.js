@@ -6,6 +6,7 @@ import {
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
 import { U } from './Uniforms.js';
+import { Q } from '../core/Quality.js';
 
 /**
  * Post-processing chain (all GPU, built once):
@@ -29,7 +30,7 @@ export class PostFX {
 		this.enabledDOF = uniform( 1 );
 		this.bloomStrength = uniform( 0.22 );
 
-		const scenePass = pass( scene, camera, { samples: 4 } );
+		const scenePass = pass( scene, camera, { samples: Q.msaa } );
 		this.scenePass = scenePass;
 		const color = scenePass.getTextureNode( 'output' );
 		const viewZ = scenePass.getViewZNode();
@@ -45,16 +46,22 @@ export class PostFX {
 
 		} )();
 
-		const focused = dof( exposed, pseudoZ, 0.0, 1.0, 1.6 );
+		const focused = Q.dof ? dof( exposed, pseudoZ, 0.0, 1.0, 1.6 ) : exposed;
 
 		// threshold in exposed HDR units: only genuinely bright sources bloom (sun, specular
 		// glints, lamps) – sunlit whitewash (~2–4) must not veil the whole frame
-		const bloomPass = bloom( focused, 1, 0.55, 6.0 );
-		bloomPass.strength = this.bloomStrength;
-		bloomPass.smoothWidth.value = 4.0; // soft knee
-		this.bloomPass = bloomPass;
+		let hdr = focused;
+		this.bloomPass = null;
 
-		const hdr = focused.add( bloomPass );
+		if ( Q.bloom ) {
+
+			const bloomPass = bloom( focused, 1, 0.55, 6.0 );
+			bloomPass.strength = this.bloomStrength;
+			bloomPass.smoothWidth.value = 4.0; // soft knee
+			this.bloomPass = bloomPass;
+			hdr = focused.add( bloomPass );
+
+		}
 
 		const toneMapped = renderOutput( hdr, THREE.ACESFilmicToneMapping, THREE.SRGBColorSpace );
 

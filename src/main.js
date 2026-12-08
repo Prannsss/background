@@ -1,4 +1,5 @@
 import { detectWebGPU, detectWebGL2, showNotice, showUnsupported } from './core/webgpu.js';
+import { selectQuality } from './core/Quality.js';
 
 /**
  * Entry point. WebGPU support is verified *before* any renderer is created.
@@ -11,6 +12,8 @@ import { detectWebGPU, detectWebGL2, showNotice, showUnsupported } from './core/
  *   ?ui=0        hide the interface
  *   ?dpr=1       force a pixel ratio
  *   ?webgl=1     force the WebGL 2 fallback (testing)
+ *   ?quality=low|medium|high   override the automatic quality tier
+ *   ?dynres=0    disable dynamic resolution
  */
 /** show the first renderer / shader error on screen (no DevTools needed) */
 function watchErrors() {
@@ -80,11 +83,15 @@ async function main() {
 
 	}
 
+	const quality = selectQuality( params, webgl, support.adapterInfo );
+	console.info( 'Quality tier: ' + quality.name + ( webgl ? ' (WebGL 2)' : ' (WebGPU)' ) );
+
 	const { App } = await import( './App.js' );
 	const app = new App( document.getElementById( 'app' ), {
 		startPhase,
 		webgl,
 		clipControl,
+		dynRes: params.get( 'dynres' ) !== '0' && ! params.has( 'dpr' ),
 		pixelRatio: params.has( 'dpr' ) ? parseFloat( params.get( 'dpr' ) ) : undefined
 	} );
 

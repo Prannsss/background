@@ -9,6 +9,7 @@ import { createTerrain } from './world/Terrain.js';
 import { createIslands } from './world/Islands.js';
 import { createOcean } from './world/Ocean.js';
 import { CAMERA, CAM_D, villageGround } from './world/Layout.js';
+import { Q } from './core/Quality.js';
 import { Wind } from './world/Wind.js';
 import { CameraRig } from './world/CameraRig.js';
 
@@ -74,7 +75,11 @@ export class App {
 
 		this.isWebGL = renderer.backend.isWebGPUBackend !== true;
 
-		const dpr = this.options.pixelRatio ?? Math.min( window.devicePixelRatio, 1.5 );
+		this._scaleMax = Math.min( window.devicePixelRatio || 1, Q.scaleMax );
+		const dpr = this.options.pixelRatio ?? this._scaleMax;
+		this._dr = new Float64Array( [ 0, 0, dpr, 0 ] ); // dynamic resolution: ms sum, frames, scale, good seconds
+		this.dynRes = this.options.dynRes === true;
+		this.quality = Q;
 		renderer.setPixelRatio( dpr );
 		renderer.setSize( window.innerWidth, window.innerHeight );
 		renderer.shadowMap.enabled = ! SKIP.has( 'shadows' );
@@ -105,7 +110,7 @@ export class App {
 		// lights
 		const sun = new THREE.DirectionalLight( 0xffffff, 1 );
 		sun.castShadow = true;
-		sun.shadow.mapSize.set( 4096, 4096 );
+		sun.shadow.mapSize.set( Q.sunShadow, Q.sunShadow );
 		sun.shadow.bias = - 0.0004;
 		sun.shadow.normalBias = 0.05;
 		const sc = sun.shadow.camera;
@@ -114,8 +119,8 @@ export class App {
 		this.sunLight = sun;
 
 		const moon = new THREE.DirectionalLight( 0xffffff, 1 );
-		moon.castShadow = true;
-		moon.shadow.mapSize.set( 2048, 2048 );
+		moon.castShadow = Q.moonShadow > 0;
+		moon.shadow.mapSize.set( Q.moonShadow || 512, Q.moonShadow || 512 );
 		moon.shadow.bias = - 0.0006;
 		moon.shadow.normalBias = 0.08;
 		const mc = moon.shadow.camera;
@@ -299,14 +304,55 @@ export class App {
 		const systems = this.systems;
 		for ( let i = 0; i < systems.length; i ++ ) systems[ i ].update( this );
 
-		if ( ! this.skip.has( 'lut' ) ) this.atmosphere.update( this.renderer );
+		// the sun moves ~1.2°/s at the default speed: the sky LUT need not be rebuilt every frame on slow GPUs
+		if ( ! this.skip.has( 'lut' ) && this.frameCount % Q.lutEvery === 0 ) this.atmosphere.update( this.renderer );
 		// capture mode (automated verification): render the identical pipeline offscreen
 		if ( this.captureTarget !== null ) this.renderer.setRenderTarget( this.captureTarget );
 		if ( this.skip.has( 'render' ) ) { /* nothing */ } else if ( this.skip.has( 'post' ) ) this.renderer.render( this.scene, this.camera ); else this.post.render();
 		if ( this.captureTarget !== null ) this.renderer.setRenderTarget( null );
 		this.frameCount ++;
 
+		if ( this.dynRes && this.captureTarget === null ) this._dynamicResolution();
 		if ( this.onFrame !== null ) this.onFrame( this );
+
+	}
+
+	/**
+	 * Dynamic resolution: at most one decision per second. Drops the render scale
+	 * when the average frame is slower than ~45 fps, raises it after 3 s at the
+	 * display's refresh rate. Resizing allocates, but only when the scale changes.
+	 */
+	_dynamicResolution() {
+
+		const d = this._dr;
+		const raw = this.clock.rawDt;
+		if ( raw > 0.5 ) return; // tab switch / stall: not representative
+		d[ 0 ] += raw * 1000;
+		d[ 1 ] += 1;
+		if ( d[ 0 ] < 1000 ) return;
+
+		const avg = d[ 0 ] / d[ 1 ];
+		d[ 0 ] = 0; d[ 1 ] = 0;
+		let s = d[ 2 ];
+
+		if ( avg > 22 ) {
+
+			s = Math.max( Q.scaleMin, s * ( avg > 40 ? 0.8 : 0.9 ) );
+			d[ 3 ] = 0;
+
+		} else if ( avg < 17.6 ) {
+
+			d[ 3 ] += 1;
+			if ( d[ 3 ] >= 3 ) { s = Math.min( this._scaleMax, s * 1.08 ); d[ 3 ] = 0; }
+
+		}
+
+		if ( Math.abs( s - d[ 2 ] ) > 0.01 ) {
+
+			d[ 2 ] = s;
+			this.renderer.setPixelRatio( s );
+
+		}
 
 	}
 

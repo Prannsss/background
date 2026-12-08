@@ -7,6 +7,7 @@ import { U } from '../render/Uniforms.js';
 import { lampIrradiance } from './Lamps.js';
 import { CAMERA } from './Layout.js';
 import { growBougainvillea } from './BougainvilleaGrowth.js';
+import { Q } from '../core/Quality.js';
 
 /**
  * Foreground bougainvillea, framing the edges of the image.
@@ -48,10 +49,10 @@ const windOffset = ( p, flex, phase ) => {
  * One flower triplet, axis +Y, ≈1 unit tall. part: 0 bract, 1 floret tube, 2 corolla.
  * Bract uv: x across (0..1), y base → tip.
  */
-function tripletGeometry() {
+function tripletGeometry( lod = 0 ) {
 
 	const pos = [], uvs = [], part = [], idx = [];
-	const NU = 4, NV = 6;
+	const NU = lod ? 2 : 4, NV = lod ? 4 : 6;
 
 	for ( let b = 0; b < 3; b ++ ) {
 
@@ -107,7 +108,7 @@ function tripletGeometry() {
 
 		// floret: tube fused to the inner face of the bract midrib, two crossed quads
 		const tubeLen = 0.55, r = 0.028;
-		const f0 = mid[ 0 ], f1 = mid[ 3 ];
+		const f0 = mid[ 0 ], f1 = mid[ NV >> 1 ];
 		const ax = f1[ 0 ] - f0[ 0 ], ay = f1[ 1 ] - f0[ 1 ], az2 = f1[ 2 ] - f0[ 2 ];
 		const al = Math.hypot( ax, ay, az2 );
 		const dx = ax / al, dy = ay / al, dz = az2 / al;
@@ -117,7 +118,7 @@ function tripletGeometry() {
 		const s1 = [ tx, 0, tz ];
 		const s2 = [ dy * tz - dz * 0, dz * tx - dx * tz, dx * 0 - dy * tx ];
 
-		for ( const s of [ s1, s2 ] ) {
+		for ( const s of lod ? [ s1 ] : [ s1, s2 ] ) {
 
 			const k = pos.length / 3;
 			pos.push( bx - s[ 0 ] * r, by - s[ 1 ] * r, bz - s[ 2 ] * r, bx + s[ 0 ] * r, by + s[ 1 ] * r, bz + s[ 2 ] * r );
@@ -129,6 +130,7 @@ function tripletGeometry() {
 		}
 
 		// corolla: 5-pointed white star at the tube mouth, facing along the tube
+		if ( lod ) continue;
 		const c0 = pos.length / 3;
 		pos.push( ex, ey, ez );
 		uvs.push( 0.5, 0.5 );
@@ -318,13 +320,13 @@ export class Bougainvillea {
 			beamY: A.pergolaY,
 			potRight: [ A.rightParapet.x, A.rightParapet.y, A.rightParapet.z ],
 			terraceWall: [ A.terraceWall.x, A.terraceWall.y, A.terraceWall.z ]
-		} );
+		}, 4242, Q.flowerDensity );
 
 		this.group = new THREE.Group();
 		this.group.name = 'Bougainvillea';
 		this.group.add( this._branchMesh( G.branches ) );
 		this.group.add( this._instances( 'leaf', G.leaves, leafGeometry() ) );
-		this.group.add( this._instances( 'flower', G.flowers, tripletGeometry() ) );
+		this.group.add( this._instances( 'flower', G.flowers, tripletGeometry( Q.flowerLOD ) ) );
 		this.count = { leaves: G.leaves.length, flowers: G.flowers.length, branches: G.branches.length };
 
 	}
@@ -421,7 +423,7 @@ export class Bougainvillea {
 		const mat = instancedMaterial( kind, attrs );
 		const mesh = new THREE.InstancedMesh( geo, mat, n );
 		mesh.frustumCulled = false;
-		mesh.castShadow = true;
+		mesh.castShadow = Q.plantShadows;
 		mesh.receiveShadow = true;
 		mesh.name = kind === 'leaf' ? 'BougainvilleaLeaves' : 'BougainvilleaFlowers';
 		return mesh;

@@ -4,6 +4,7 @@ import {
 	cos, sin, sqrt, mix, smoothstep, clamp, reflect, abs, fwidth, length, mx_noise_float, mx_fractal_noise_float, select, varying
 } from 'three/tsl';
 import { U } from '../render/Uniforms.js';
+import { Q } from '../core/Quality.js';
 import { skyLUT } from '../render/Atmosphere.js';
 import { COAST, INLAND, ORIGIN } from './Layout.js';
 import { lampWaterReflection } from './Lamps.js';
@@ -106,13 +107,13 @@ const RP = RIPPLES.map( waveConst );
 
 function buildGeometry() {
 
-	const segs = 448;
+	const segs = Q.oceanSegs;
 	const radii = [];
 	let r = 6;
 	while ( r < 52000 ) {
 
 		radii.push( r );
-		r = r < 120 ? r + 8 : r * 1.032;
+		r = r < 120 ? r + 8 : r * Q.oceanGrowth;
 
 	}
 

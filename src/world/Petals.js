@@ -5,6 +5,7 @@ import {
 	positionWorld, cameraPosition, clamp, min
 } from 'three/tsl';
 import { U } from '../render/Uniforms.js';
+import { Q } from '../core/Quality.js';
 
 /**
  * Floating bougainvillea bracts.
@@ -26,12 +27,11 @@ import { U } from '../render/Uniforms.js';
  * The CPU only writes two uniforms per frame (dt, camera position).
  */
 
-const COUNT = 420;
-
 export class Petals {
 
 	constructor( app ) {
 
+		const COUNT = Q.petals; // 420 on the high tier
 		this.count = COUNT;
 		const cam = app.cameraBase;
 		this.uSim = uniform( new THREE.Vector4() ); // x: dt, y: respawn seed (vec4: in-place CPU writes)
@@ -209,7 +209,7 @@ export class Petals {
 
 		} )();
 
-		const mesh = new THREE.InstancedMesh( geo, mat, COUNT );
+		const mesh = new THREE.InstancedMesh( geo, mat, this.count );
 		mesh.frustumCulled = false;
 		mesh.castShadow = false;
 		mesh.receiveShadow = true;

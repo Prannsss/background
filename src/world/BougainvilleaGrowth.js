@@ -154,10 +154,11 @@ class Plant {
 	cluster( c, out, n, flex, hue ) {
 
 		const rnd = this.rnd;
+		n = Math.max( 1, Math.round( n * this.density ) );
 		const spread = 0.018 + Math.sqrt( n ) * 0.011;
 
 		// bract-subtending leaves: one or two small leaves tucked under the clump
-		for ( let l = rnd() < 0.7 ? ( rnd() < 0.4 ? 2 : 1 ) : 0; l > 0; l -- ) {
+		for ( let l = rnd() < 0.7 * this.density ? ( rnd() < 0.4 ? 2 : 1 ) : 0; l > 0; l -- ) {
 
 			const z = norm( add( out, this.rv( 1.2 ) ) );
 			let y = norm( add( [ 0, 1, 0 ], this.rv( 1.0 ) ) );
@@ -215,7 +216,7 @@ class Plant {
 			const out = norm( add( mul( e1, Math.cos( phyl ) ), mul( e2, Math.sin( phyl ) ) ) );
 			const vis = this.visible( p );
 
-			if ( vis && i > 0 && rnd() < o.leafRate * ( 1 - 0.45 * t ) ) {
+			if ( vis && i > 0 && rnd() < o.leafRate * ( 1 - 0.45 * t ) * ( 0.4 + 0.6 * this.density ) ) {
 
 				// leaf: petiole leaves the stem at ~50°, blade turned toward the sky
 				const z = norm( add( add( mul( out, 0.85 ), mul( d, 0.45 ) ), [ 0, 0.2, 0 ] ) );
@@ -266,11 +267,13 @@ const SHOOT = {
  * @param {object} cam   see makeScreen
  * @param {object} site  { floorY, beamY, potRight:[x,y,z] }
  */
-export function growBougainvillea( cam, site, seed = 4242 ) {
+export function growBougainvillea( cam, site, seed = 4242, density = 1 ) {
 
 	const rnd = mulberry32( seed );
 	const screen = makeScreen( cam );
 	const P = new Plant( rnd, screen );
+	P.density = Math.sqrt( density ); // cluster / leaf thinning
+	const keep = Math.sqrt( density ); // fraction of shoots kept (whole shoots, never bare stems)
 	const R = ( a, b ) => a + rnd() * ( b - a );
 	const beamY = site.beamY;
 
@@ -280,6 +283,7 @@ export function growBougainvillea( cam, site, seed = 4242 ) {
 	 */
 	const hanging = ( sx, d, syBot, o ) => {
 
+		if ( rnd() > keep ) return;
 		const tip = screen.toWorld( sx, syBot, d );
 		const top = [ tip[ 0 ] + R( - 0.25, 0.25 ), beamY - R( 0, 0.15 ), tip[ 2 ] + R( - 0.25, 0.25 ) ];
 		const drop = top[ 1 ] - tip[ 1 ];
@@ -292,6 +296,7 @@ export function growBougainvillea( cam, site, seed = 4242 ) {
 	/** filler: a short flowering branch that emerges inside a visible mass */
 	const filler = ( sx, sy, d, o ) => {
 
+		if ( rnd() > keep ) return;
 		const p = screen.toWorld( sx, sy, d );
 		P.cane( [ p[ 0 ] + R( - 0.3, 0.3 ), beamY, p[ 2 ] + R( - 0.3, 0.3 ) ], p, 0.006, 0.15 );
 		const dir = [ R( - 1, 1 ), R( - 0.4, 0.5 ), R( - 0.2, 1 ) ];
