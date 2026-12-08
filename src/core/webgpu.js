@@ -48,7 +48,9 @@ export function detectWebGL2() {
 		const description = dbg ? String( gl.getParameter( dbg.UNMASKED_RENDERER_WEBGL ) ) : '';
 		const lose = gl.getExtension( 'WEBGL_lose_context' );
 		if ( lose ) lose.loseContext();
-		return { ok: true, clipControl, adapterInfo: { vendor: '', architecture: '', description } };
+		// CPU rasterisers: a frame of this scene takes seconds to minutes there
+		const software = /swiftshader|llvmpipe|softpipe|basic render|software/i.test( description );
+		return { ok: true, clipControl, software, adapterInfo: { vendor: '', architecture: '', description } };
 
 	} catch ( e ) {
 
@@ -74,10 +76,18 @@ export function showNotice( text, ms = 9000 ) {
 
 }
 
-export function showUnsupported( reason ) {
+export function showUnsupported( reason, runAnywayHref = null ) {
 
 	const el = document.getElementById( 'unsupported' );
 	el.querySelector( '.reason' ).textContent = reason;
+	const run = el.querySelector( '.run-anyway' );
+	if ( run ) {
+
+		run.hidden = ! runAnywayHref;
+		if ( runAnywayHref ) run.querySelector( 'a' ).href = runAnywayHref;
+
+	}
+
 	el.hidden = false;
 	document.getElementById( 'loading' ).hidden = true;
 

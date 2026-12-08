@@ -12,7 +12,28 @@ import { detectWebGPU, detectWebGL2, showNotice, showUnsupported } from './core/
  *   ?dpr=1       force a pixel ratio
  *   ?webgl=1     force the WebGL 2 fallback (testing)
  */
+/** show the first renderer / shader error on screen (no DevTools needed) */
+function watchErrors() {
+
+	const orig = console.error;
+	let shown = false;
+	console.error = function ( ...args ) {
+
+		orig.apply( console, args );
+		if ( shown ) return;
+		shown = true;
+		const msg = args.map( ( a ) => ( a && a.message ) ? a.message : String( a ) ).join( ' ' ).slice( 0, 400 );
+		showNotice( 'Rendering error: ' + msg, 30000 );
+
+	};
+	window.addEventListener( 'error', ( e ) => console.error( e.message ) );
+	window.addEventListener( 'unhandledrejection', ( e ) => console.error( e.reason ) );
+
+}
+
 async function main() {
+
+	watchErrors();
 
 	const params = new URLSearchParams( location.search );
 	const forceGL = params.get( 'webgl' ) === '1';
@@ -26,6 +47,17 @@ async function main() {
 		if ( ! gl.ok ) {
 
 			showUnsupported( support.reason + ' WebGL 2 is not available either.' );
+			return;
+
+		}
+
+		if ( gl.software && params.get( 'software' ) !== '1' ) {
+
+			const q = new URLSearchParams( location.search );
+			q.set( 'webgl', '1' );
+			q.set( 'software', '1' );
+			showUnsupported( support.reason + ' WebGL 2 is available, but only through a software renderer (' + gl.adapterInfo.description +
+				'): the browser is not using your GPU, so each frame would take seconds to minutes.', '?' + q.toString() );
 			return;
 
 		}
@@ -86,7 +118,24 @@ async function main() {
 
 	app.start();
 
+	// keep the loading screen until the first frame has actually been rendered
 	const loading = document.getElementById( 'loading' );
+	const sub = loading.querySelector( '.loading-sub' );
+	const t0 = performance.now();
+	await new Promise( ( resolve ) => {
+
+		const poll = () => {
+
+			if ( app.frameCount > 1 ) return resolve();
+			if ( performance.now() - t0 > 15000 && sub ) sub.textContent = 'still rendering the first frame… (very slow GPU or software rendering)';
+			setTimeout( poll, 250 );
+
+		};
+
+		poll();
+
+	} );
+
 	loading.classList.add( 'fade' );
 	setTimeout( () => {
 
