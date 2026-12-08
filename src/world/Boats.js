@@ -401,10 +401,13 @@ export class Boats {
 			const across = abs( rel.x.mul( fwd.y ).sub( rel.y.mul( fwd.x ) ) );
 			const len = float( this.boats[ i ].len );
 			// Kelvin wedge (19.5°): two diverging arms + turbulent centre line
-			const edge = along.mul( 0.354 ).add( len.mul( 0.15 ) );
+			// (everything clamped to the region behind the bow: ahead of the boat `along` is
+			// negative and unclamped terms overflow exp() → inf · 0 = NaN)
+			const behind = max( along, 0 );
+			const edge = behind.mul( 0.354 ).add( len.mul( 0.15 ) );
 			const arms = exp( abs( across.sub( edge ) ).mul( - 1.2 ) );
-			const centre = exp( across.div( len.mul( 0.2 ).add( along.mul( 0.04 ) ) ).negate() ).mul( 0.8 );
-			const life = smoothstep( len.mul( - 0.5 ), 0, along ).mul( exp( along.div( d.z.mul( 55 ) ).negate() ) );
+			const centre = exp( across.div( len.mul( 0.2 ).add( behind.mul( 0.04 ) ) ).negate() ).mul( 0.8 );
+			const life = smoothstep( len.mul( - 0.5 ), 0, along ).mul( exp( behind.div( max( d.z, 0.5 ).mul( 55 ) ).negate() ) );
 			const n = mx_noise_float( vec3( base.mul( 0.35 ), t.mul( 0.6 ) ) ).mul( 0.5 ).add( 0.5 );
 			foam = foam.add( max( arms, centre ).mul( life ).mul( smoothstep( 0.25, 0.75, n ) ).mul( 0.9 ) );
 
