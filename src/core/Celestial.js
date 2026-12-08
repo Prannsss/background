@@ -41,27 +41,21 @@ const cosLat = Math.cos( LATITUDE );
 const fwdE = Math.sin( CAMERA_HEADING ), fwdN = Math.cos( CAMERA_HEADING );
 const rightE = Math.sin( CAMERA_HEADING + Math.PI / 2 ), rightN = Math.cos( CAMERA_HEADING + Math.PI / 2 );
 
-/** Convert an ENU (east, north, up) unit vector into scene coordinates. */
-function enuToScene( e, n, u, out ) {
+// scratch for equatorialToScene (doubles passed as call arguments get boxed by V8)
+const _eq = new Float64Array( 2 ); // hour angle, declination
 
-	out.x = e * rightE + n * rightN;
-	out.y = u;
-	out.z = - ( e * fwdE + n * fwdN );
-	return out;
+/** Hour angle _eq[0], declination _eq[1] -> ENU -> scene-frame unit vector in out (Float64Array). */
+function equatorialToScene( out ) {
 
-}
-
-/**
- * Hour angle H and declination dec -> ENU unit vector -> scene vector.
- */
-function equatorialToScene( H, dec, out ) {
-
+	const H = _eq[ 0 ], dec = _eq[ 1 ];
 	const cd = Math.cos( dec ), sd = Math.sin( dec );
 	const ch = Math.cos( H ), sh = Math.sin( H );
 	const e = - cd * sh;
 	const n = sd * cosLat - cd * ch * sinLat;
 	const u = sd * sinLat + cd * ch * cosLat;
-	return enuToScene( e, n, u, out );
+	out[ 0 ] = e * rightE + n * rightN;
+	out[ 1 ] = u;
+	out[ 2 ] = - ( e * fwdE + n * fwdN );
 
 }
 
@@ -69,28 +63,37 @@ export class CelestialState {
 
 	constructor() {
 
-		this.sunDir = { x: 0, y: - 1, z: 0 };
-		this.moonDir = { x: 0, y: - 1, z: 0 };
-		this.sunElevation = 0; // radians
-		this.moonElevation = 0;
-		this.moonIllumination = 0; // 0..1 lit fraction
-		this.moonElongation = 0; // radians 0..2π (0 new, π full)
-		this.lst = 0; // local sidereal angle (radians), used to rotate the star field
+		// unit vectors in the scene frame (x right, y up, z backward)
+		this.sunV = Float64Array.of( 0, - 1, 0 );
+		this.moonV = Float64Array.of( 0, - 1, 0 );
+		this.sunElevation = 0.5; // radians
+		this.moonElevation = 0.5;
+		this.moonIllumination = 0.5; // 0..1 lit fraction
+		this.moonElongation = 0.5; // radians 0..2π (0 new, π full)
+		this.lst = 0.5; // local sidereal angle (radians), used to rotate the star field
+
+		// (fields start as non-integer doubles so V8 picks an unboxed double representation;
+		//  storing doubles into fields that began as small integers can box on every write)
+		this.update( { totalPhase: 0 } );
 
 	}
 
 	/**
-	 * @param {number} totalPhase continuous days (integer part = completed cycles)
+	 * @param {{totalPhase:number}} clock – totalPhase: continuous days (integer part = completed cycles)
 	 */
-	update( totalPhase ) {
+	update( clock ) {
+
+		const totalPhase = clock.totalPhase;
 
 		const dayFrac = totalPhase - Math.floor( totalPhase );
 		const hours = dayFrac * 24;
 
 		// --- Sun (equinox: RA = 0, dec = 0)
 		const Hs = ( hours - 12 ) * 15 * DEG;
-		equatorialToScene( Hs, 0, this.sunDir );
-		this.sunElevation = Math.asin( Math.max( - 1, Math.min( 1, this.sunDir.y ) ) );
+		_eq[ 0 ] = Hs; _eq[ 1 ] = 0;
+		const sv = this.sunV;
+		equatorialToScene( sv );
+		this.sunElevation = Math.asin( Math.max( - 1, Math.min( 1, sv[ 1 ] ) ) );
 
 		// local sidereal time = hour angle of the vernal equinox = H_sun + RA_sun
 		const lst = Hs;
@@ -112,8 +115,10 @@ export class CelestialState {
 		const ra = Math.atan2( sl * ce - ( sb / cb ) * se, cl );
 
 		const Hm = lst - ra;
-		equatorialToScene( Hm, dec, this.moonDir );
-		this.moonElevation = Math.asin( Math.max( - 1, Math.min( 1, this.moonDir.y ) ) );
+		_eq[ 0 ] = Hm; _eq[ 1 ] = dec;
+		const mv = this.moonV;
+		equatorialToScene( mv );
+		this.moonElevation = Math.asin( Math.max( - 1, Math.min( 1, mv[ 1 ] ) ) );
 
 		this.moonIllumination = 0.5 * ( 1 - Math.cos( E ) );
 
@@ -124,20 +129,25 @@ export class CelestialState {
 }
 
 /** Equatorial unit vector (for the star field) -> scene frame, as a 3x3 matrix (column major for Matrix3.fromArray). */
-export function computeStarRotation( lst, outArray9 ) {
+export function computeStarRotation( cel, outArray9 ) {
+
+	const lst = cel.lst;
 
 	// Columns are the scene-space images of the equatorial basis vectors.
 	// Equatorial basis: X -> (RA 0, dec 0), Y -> (RA 90°, dec 0), Z -> north celestial pole.
 	// A star at RA α has hour angle H = lst - α.
 	const tmp = _tmp;
-	equatorialToScene( lst, 0, tmp ); // RA 0
-	outArray9[ 0 ] = tmp.x; outArray9[ 1 ] = tmp.y; outArray9[ 2 ] = tmp.z;
-	equatorialToScene( lst - Math.PI / 2, 0, tmp ); // RA 90°
-	outArray9[ 3 ] = tmp.x; outArray9[ 4 ] = tmp.y; outArray9[ 5 ] = tmp.z;
-	equatorialToScene( 0, Math.PI / 2, tmp ); // pole
-	outArray9[ 6 ] = tmp.x; outArray9[ 7 ] = tmp.y; outArray9[ 8 ] = tmp.z;
+	_eq[ 0 ] = lst; _eq[ 1 ] = 0;
+	equatorialToScene( tmp ); // RA 0
+	outArray9[ 0 ] = tmp[ 0 ]; outArray9[ 1 ] = tmp[ 1 ]; outArray9[ 2 ] = tmp[ 2 ];
+	_eq[ 0 ] = lst - Math.PI / 2;
+	equatorialToScene( tmp ); // RA 90°
+	outArray9[ 3 ] = tmp[ 0 ]; outArray9[ 4 ] = tmp[ 1 ]; outArray9[ 5 ] = tmp[ 2 ];
+	_eq[ 0 ] = 0; _eq[ 1 ] = Math.PI / 2;
+	equatorialToScene( tmp ); // pole
+	outArray9[ 6 ] = tmp[ 0 ]; outArray9[ 7 ] = tmp[ 1 ]; outArray9[ 8 ] = tmp[ 2 ];
 	return outArray9;
 
 }
 
-const _tmp = { x: 0, y: 0, z: 0 };
+const _tmp = new Float64Array( 3 );

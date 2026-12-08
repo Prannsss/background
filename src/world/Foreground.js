@@ -184,31 +184,14 @@ export class Foreground {
 		rails.box( - 2.3, 3.05, - 2.4, 1.6, 0.07, 0.07, [ 0.22, 0.13, 0.07 ], 0.8, 0, false );
 		rails.box( - 3.2, 3.05, - 1.2, 0.07, 0.07, 1.4, [ 0.22, 0.13, 0.07 ], 0.8, 0, false );
 
-		// ---------------- string lights over the terrace + wall lamps
+		// ---------------- terrace lighting + wall lamps
 		const strands = [ [ [ - 1.0, 2.2, - 3.2 ], [ 9.0, - 1.6, - 9.5 ] ], [ [ - 1.0, 2.2, - 3.2 ], [ 6.5, - 1.8, - 16.0 ] ], [ [ 9.0, - 1.6, - 9.5 ], [ 6.5, - 1.8, - 16.0 ] ] ];
 
+		// (the strands themselves are not drawn: hanging across the view they cut the
+		// composition; their light is kept as lamp sources over the terrace)
 		for ( const [ a, b ] of strands ) {
 
-			const n = 22;
-
-			for ( let i = 1; i < n; i ++ ) {
-
-				const t = i / n;
-				const sag = Math.sin( t * Math.PI ) * 0.7;
-				const x = a[ 0 ] + ( b[ 0 ] - a[ 0 ] ) * t, y = a[ 1 ] + ( b[ 1 ] - a[ 1 ] ) * t - sag, z = a[ 2 ] + ( b[ 2 ] - a[ 2 ] ) * t;
-				props.bulb( ox + x, F0 + y, oz + z, 0.035 );
-				// cable segment
-				const t2 = ( i + 1 ) / n, sag2 = Math.sin( t2 * Math.PI ) * 0.7;
-				const x2 = a[ 0 ] + ( b[ 0 ] - a[ 0 ] ) * t2, y2 = a[ 1 ] + ( b[ 1 ] - a[ 1 ] ) * t2 - sag2, z2 = a[ 2 ] + ( b[ 2 ] - a[ 2 ] ) * t2;
-				const len = Math.hypot( x2 - x, y2 - y, z2 - z );
-				const yaw = Math.atan2( x2 - x, z2 - z );
-				const pitch = - Math.asin( ( y2 - y ) / len );
-				props.housings.add( ox + ( x + x2 ) / 2, F0 + ( y + y2 ) / 2 + 0.12, oz + ( z + z2 ) / 2, yaw, 0.06, 0.06, len * 3.6, null, pitch );
-
-			}
-
-			const mid = [ ( a[ 0 ] + b[ 0 ] ) / 2, ( a[ 1 ] + b[ 1 ] ) / 2 - 0.7, ( a[ 2 ] + b[ 2 ] ) / 2 ];
-			addLamp( ox + mid[ 0 ], F0 + mid[ 1 ], oz + mid[ 2 ], 0.0 );
+			addLamp( ox + ( a[ 0 ] + b[ 0 ] ) / 2, F0 + ( a[ 1 ] + b[ 1 ] ) / 2 - 0.7, oz + ( a[ 2 ] + b[ 2 ] ) / 2, 0.0 );
 
 		}
 

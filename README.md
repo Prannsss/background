@@ -62,7 +62,7 @@ src/world/
   Materials.js             PBR plaster/stone/metal with imperfections, window instancing material
   Foreground.js            hand-composed terrace, stairs, railings, church dome, string lights
   Bougainvillea.js         grown vines + instanced bracts/leaves with wind animation
-  Petals.js                GPU (compute) drifting petals
+  Petals.js                GPU (compute) drifting petals (420)
   Ocean.js                 Gerstner ocean shader + CPU wave sampler
   Boats.js                 sailboats/motor yacht, wave-coupled motion, nav lights, wake foam
   Lamps.js                 artificial lighting (staggered switch-on), lamp reflections on water
@@ -83,7 +83,7 @@ Each frame runs these steps in order:
    - Results are written into uniforms in place.
 2. **Compute passes.**
    - *Sky-view LUT* (256×128, `StorageTexture`): single scattering with Rayleigh, Mie and ozone, ray-marched for both the sun and the moon, plus a multiple-scattering approximation. Parameterised by absolute azimuth and a non-linear elevation, so the horizon gets most of the resolution.
-   - *Petals*: 900 particles in storage buffers (`instancedArray`).
+   - *Petals*: 420 particles in storage buffers (`instancedArray`).
 3. **Scene pass** (4× MSAA, reversed-Z depth).
    - Sky dome from the LUT, plus the sun and moon discs (lunar phase lit by the real sun direction), stars rotating with sidereal time, and clouds.
    - Physical materials with the sun and moon as shadow-casting directional lights. The irradiance and reflections come from the same LUT (a custom `environmentNode`).
@@ -126,7 +126,7 @@ phase = anchorPhase + (now − anchorReal) / cycleSeconds      // 0 = 00:00, 0.2
 - All scratch objects (vectors, arrays, wave samples) are created once.
 - `update()` methods only write numbers into existing objects (`uniform.value.set(...)`), and there are no closures in the frame loop.
 - All HUD strings are precomputed: 1 440 `HH:MM` labels and number tables. The DOM is only touched when a displayed value changes.
-- The petals live on the GPU, so the CPU writes 2 uniforms for 900 particles.
+- The petals live on the GPU, so the CPU writes 2 uniforms for 420 particles.
 - `npm run verify` checks this with the V8 sampling heap profiler (see below).
 
 Scope: this covers the application's own per-frame code. Three.js's renderer internals (`renderer.render`, `compute`) are third-party, and are excluded from the audit by stubbing them out.

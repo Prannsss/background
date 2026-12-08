@@ -27,7 +27,7 @@ export class PostFX {
 		this.pipeline.outputColorTransform = false;
 
 		this.enabledDOF = uniform( 1 );
-		this.bloomStrength = uniform( 0.32 );
+		this.bloomStrength = uniform( 0.22 );
 
 		const scenePass = pass( scene, camera, { samples: 4 } );
 		this.scenePass = scenePass;
@@ -47,8 +47,12 @@ export class PostFX {
 
 		const focused = dof( exposed, pseudoZ, 0.0, 1.0, 1.6 );
 
-		const bloomPass = bloom( focused, 1, 0.55, 0.92 );
+		// threshold in exposed HDR units: only genuinely bright sources bloom (sun, specular
+		// glints, lamps) – sunlit whitewash (~2–4) must not veil the whole frame
+		const bloomPass = bloom( focused, 1, 0.55, 6.0 );
 		bloomPass.strength = this.bloomStrength;
+		bloomPass.smoothWidth.value = 4.0; // soft knee
+		this.bloomPass = bloomPass;
 
 		const hdr = focused.add( bloomPass );
 

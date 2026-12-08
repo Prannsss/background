@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import {
+	positionGeometry,
 	Fn, vec3, vec4, float, positionLocal, positionWorld, normalWorld, cameraPosition, instancedBufferAttribute, sin,
 	mix, smoothstep, length, max, dot, normalize, reflect, pow, abs, mx_noise_float, mx_fractal_noise_float, clamp,
 	attribute, uniform
@@ -413,11 +414,13 @@ function canopyMaterial( ic ) {
 	// fabric flutter in the wind, stronger at the rim
 	mat.positionNode = Fn( () => {
 
-		const p = positionLocal;
-		const r = length( p.xz );
-		const ph = U.time.mul( 3.1 ).add( col.w.mul( 40 ) ).add( p.x.mul( 3 ) );
+		// NB: in r187 the instance transform is applied *before* positionNode, so
+		// positionLocal is already instanced – local quantities come from positionGeometry.
+		const g = positionGeometry;
+		const r = length( g.xz );
+		const ph = U.time.mul( 3.1 ).add( col.w.mul( 40 ) ).add( g.x.mul( 3 ) );
 		const flutter = sin( ph ).mul( 0.025 ).add( sin( ph.mul( 2.3 ).add( 1.7 ) ).mul( 0.012 ) ).mul( r ).mul( U.windStrength );
-		return p.add( vec3( 0, flutter, 0 ) );
+		return positionLocal.add( vec3( 0, flutter, 0 ) );
 
 	} )();
 	// sunlight glowing through the fabric
@@ -438,9 +441,8 @@ function foliageMaterial( ic ) {
 	} )();
 	mat.positionNode = Fn( () => {
 
-		const p = positionLocal;
-		const sway = sin( U.time.mul( 1.7 ).add( col.w.mul( 30 ) ) ).mul( 0.04 ).mul( U.windStrength ).mul( max( p.y, 0 ) );
-		return p.add( vec3( sway, 0, sway.mul( 0.5 ) ) );
+		const sway = sin( U.time.mul( 1.7 ).add( col.w.mul( 30 ) ) ).mul( 0.04 ).mul( U.windStrength ).mul( max( positionGeometry.y, 0 ) );
+		return positionLocal.add( vec3( sway, 0, sway.mul( 0.5 ) ) );
 
 	} )();
 	mat.emissiveNode = col.xyz.mul( lampIrradiance( positionWorld, normalWorld ) ).mul( 0.3 );
@@ -465,9 +467,8 @@ function bloomBushMaterial( ic ) {
 	mat.colorNode = speck;
 	mat.positionNode = Fn( () => {
 
-		const p = positionLocal;
-		const sway = sin( U.time.mul( 1.3 ).add( col.w.mul( 30 ) ) ).mul( 0.03 ).mul( U.windStrength ).mul( p.y.add( 1 ) );
-		return p.add( vec3( sway, 0, 0 ) );
+		const sway = sin( U.time.mul( 1.3 ).add( col.w.mul( 30 ) ) ).mul( 0.03 ).mul( U.windStrength ).mul( positionGeometry.y.add( 1 ) );
+		return positionLocal.add( vec3( sway, 0, 0 ) );
 
 	} )();
 	// thin bracts transmit light
@@ -485,7 +486,8 @@ function bulbMaterial( ic ) {
 
 		const on = lampOn( col.w );
 		const warm = vec3( 1.0, 0.62, 0.3 );
-		return mix( vec3( 0.5, 0.48, 0.45 ).mul( U.skyIrr.mul( 0.1 ) ), warm.mul( 40.0 ), on );
+		const glass = vec3( 0.75, 0.73, 0.7 ).mul( U.sunColor.mul( max( U.sunDir.y, 0 ).mul( 0.5 ) ).add( U.skyIrr ) ).mul( 0.16 );
+		return mix( glass, warm.mul( 40.0 ), on );
 
 	} )();
 	mat.fog = true;

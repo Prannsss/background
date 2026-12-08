@@ -22,6 +22,14 @@ import { CameraRig } from './world/CameraRig.js';
 // sky, terrain, islands, village, ocean, fg, flowers, petals, post, lut, render, shadows, fog, env, lights, compile
 const SKIP = new Set( ( new URLSearchParams( globalThis.location ? location.search : '' ).get( 'skip' ) || '' ).split( ',' ) );
 
+
+/** Copy rgb from a Float64Array (at offset) into a THREE.Color without Color.setRGB (inlining-independent). */
+function copyRGB( color, arr, o ) {
+
+	color.r = arr[ o ]; color.g = arr[ o + 1 ]; color.b = arr[ o + 2 ];
+
+}
+
 export class App {
 
 	constructor( container, options = {} ) {
@@ -34,6 +42,8 @@ export class App {
 		this.systems = []; // { update(app) } – called every frame
 		this._starRot = new Float64Array( 9 );
 		this.frameCount = 0;
+		this.exposureBias = 1; // artistic exposure compensation (EV multiplier)
+		this.U = U; // global uniforms, exposed for tooling / live tuning
 		this.onFrame = null; // optional hook (UI), must not allocate
 		this.captureTarget = null; // RenderTarget used by tools/verify (headless browsers cannot present WebGPU canvases)
 
@@ -190,7 +200,7 @@ export class App {
 	/** UI toggle: clouds + haze / aerial perspective (the physically based sky stays). */
 	setAtmosphereEnabled( on ) {
 
-		U.atmoEnabled.value = on ? 1 : 0;
+		U.f2.value.z = on ? 1 : 0;
 
 	}
 
@@ -215,55 +225,58 @@ export class App {
 	 */
 	updateEnvironment( nowSeconds ) {
 
+		// Zero-allocation notes (V8): doubles are never passed as call arguments to
+		// non-inlined functions, nor written to fields that also hold objects (both box
+		// a HeapNumber). Values are read from the source objects inside callees and
+		// written component-wise into existing Vector/Color fields.
 		const clock = this.clock;
 		clock.update( nowSeconds );
 
-		const cel = this.celestial.update( clock.totalPhase );
-		const env = this.env.update( cel, clock.hours );
+		const cel = this.celestial.update( clock );
+		const env = this.env.update( cel, clock );
 
-		U.time.value = clock.animTime;
-		U.sunDir.value.set( cel.sunDir.x, cel.sunDir.y, cel.sunDir.z );
-		U.moonDir.value.set( cel.moonDir.x, cel.moonDir.y, cel.moonDir.z );
-		U.sunColor.value.setRGB( env.sunColor[ 0 ], env.sunColor[ 1 ], env.sunColor[ 2 ] );
-		U.moonColor.value.setRGB( env.moonColor[ 0 ], env.moonColor[ 1 ], env.moonColor[ 2 ] );
-		U.moonE.value = 22 * 0.0045 * ( 0.15 + 0.85 * cel.moonIllumination );
-		U.sunDisk.value = env.sunDiskVisibility;
-		U.moonDisk.value = env.moonDiskVisibility;
-		U.moonIllum.value = cel.moonIllumination;
-		U.zenith.value.setRGB( env.zenith[ 0 ], env.zenith[ 1 ], env.zenith[ 2 ] );
-		U.skyIrr.value.setRGB( env.skyIrradiance[ 0 ], env.skyIrradiance[ 1 ], env.skyIrradiance[ 2 ] );
-		U.groundBounce.value.setRGB( env.groundBounce[ 0 ], env.groundBounce[ 1 ], env.groundBounce[ 2 ] );
+		const f0 = U.f0.value, f1 = U.f1.value;
+		f0.x = clock.animTime;
+		f0.y = env.exposure * this.exposureBias;
+		f0.z = env.nightLights;
+		f0.w = env.starVisibility;
+		f1.x = env.sunDiskVisibility;
+		f1.y = env.moonDiskVisibility;
+		f1.z = cel.moonIllumination;
+		f1.w = 22 * 0.0045 * ( 0.15 + 0.85 * cel.moonIllumination );
+
+		const sv = cel.sunV, mv = cel.moonV;
+		const sd = U.sunDir.value, md = U.moonDir.value;
+		sd.x = sv[ 0 ]; sd.y = sv[ 1 ]; sd.z = sv[ 2 ];
+		md.x = mv[ 0 ]; md.y = mv[ 1 ]; md.z = mv[ 2 ];
+		copyRGB( U.sunColor.value, env.sunColor, 0 );
+		copyRGB( U.moonColor.value, env.moonColor, 0 );
+		copyRGB( U.zenith.value, env.zenith, 0 );
+		copyRGB( U.skyIrr.value, env.skyIrradiance, 0 );
+		copyRGB( U.groundBounce.value, env.groundBounce, 0 );
 		const H = U.horizon.array;
+		for ( let i = 0; i < 4; i ++ ) copyRGB( H[ i ], env.horizon, i * 3 );
 
-		for ( let i = 0; i < 4; i ++ ) {
-
-			H[ i ].setRGB( env.horizon[ i * 3 ], env.horizon[ i * 3 + 1 ], env.horizon[ i * 3 + 2 ] );
-
-		}
-
-		U.exposure.value = env.exposure;
-		U.night.value = env.nightLights;
-		U.starVis.value = env.starVisibility;
-
-		const R = computeStarRotation( cel.lst, this._starRot );
-		U.starX.value.set( R[ 0 ], R[ 1 ], R[ 2 ] );
-		U.starY.value.set( R[ 3 ], R[ 4 ], R[ 5 ] );
-		U.starZ.value.set( R[ 6 ], R[ 7 ], R[ 8 ] );
+		const R = computeStarRotation( cel, this._starRot );
+		const sx = U.starX.value, sy = U.starY.value, sz = U.starZ.value;
+		sx.x = R[ 0 ]; sx.y = R[ 1 ]; sx.z = R[ 2 ];
+		sy.x = R[ 3 ]; sy.y = R[ 4 ]; sy.z = R[ 5 ];
+		sz.x = R[ 6 ]; sz.y = R[ 7 ]; sz.z = R[ 8 ];
 
 		// directional lights (sun + moon), shadows only while above the horizon
-		this._placeLight( this.sunLight, cel.sunDir, env.sunColor );
-		this._placeLight( this.moonLight, cel.moonDir, env.moonColor );
+		this._placeLight( this.sunLight, sv, env.sunColor );
+		this._placeLight( this.moonLight, mv, env.moonColor );
 
 	}
 
 	_placeLight( light, dir, col ) {
 
 		const f = this.shadowFocus;
-		light.target.position.copy( f );
-		light.position.set( f.x + dir.x * 1200, f.y + dir.y * 1200, f.z + dir.z * 1200 );
-		light.color.setRGB( col[ 0 ], col[ 1 ], col[ 2 ] );
-		const lum = col[ 0 ] + col[ 1 ] + col[ 2 ];
-		const active = dir.y > - 0.01 && lum > 1e-4;
+		const t = light.target.position, p = light.position, c = light.color;
+		t.x = f.x; t.y = f.y; t.z = f.z;
+		p.x = f.x + dir[ 0 ] * 1200; p.y = f.y + dir[ 1 ] * 1200; p.z = f.z + dir[ 2 ] * 1200;
+		c.r = col[ 0 ]; c.g = col[ 1 ]; c.b = col[ 2 ];
+		const active = dir[ 1 ] > - 0.01 && col[ 0 ] + col[ 1 ] + col[ 2 ] > 1e-4;
 		light.intensity = active ? 1 : 0;
 		light.shadow.autoUpdate = active;
 

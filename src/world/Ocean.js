@@ -53,32 +53,43 @@ const RIPPLES = [];
 
 } )();
 
-/** CPU evaluation of the Gerstner displacement at (x, z) – used for the boats (zero alloc). */
-export function sampleWaves( x, z, t, out ) {
+/**
+ * CPU evaluation of the Gerstner displacement – used for the boats. Zero allocation:
+ * io is a Float64Array [x, z, t | dx, dy, dz, slopeX, slopeZ] (inputs in 0..2,
+ * outputs in 3..7) so no double crosses a call boundary (V8 would box it).
+ */
+export function sampleWaves( io ) {
 
+	const x = io[ 0 ], z = io[ 1 ], t = io[ 2 ];
 	let dx = 0, dy = 0, dz = 0, sx = 0, sz = 0;
 
-	for ( let i = 0; i < SWELLS.length; i ++ ) {
+	for ( let i = 0; i < SWELL_N; i ++ ) {
 
-		const w = SWELLS[ i ];
-		const ang = w[ 0 ] * Math.PI / 180;
-		const Dx = Math.sin( ang ), Dz = - Math.cos( ang );
-		const k = 2 * Math.PI / w[ 1 ];
-		const om = Math.sqrt( G * k );
+		const o = i * 6;
+		const Dx = SWELL_C[ o ], Dz = SWELL_C[ o + 1 ], k = SWELL_C[ o + 2 ], om = SWELL_C[ o + 3 ], A = SWELL_C[ o + 4 ], QA = SWELL_C[ o + 5 ];
 		const ph = k * ( Dx * x + Dz * z ) - om * t;
 		const c = Math.cos( ph ), s = Math.sin( ph );
-		const QA = w[ 3 ] * w[ 2 ];
 		dx += QA * Dx * c;
 		dz += QA * Dz * c;
-		dy += w[ 2 ] * s;
-		sx += Dx * k * w[ 2 ] * c;
-		sz += Dz * k * w[ 2 ] * c;
+		dy += A * s;
+		sx += Dx * k * A * c;
+		sz += Dz * k * A * c;
 
 	}
 
-	out.x = dx; out.y = dy; out.z = dz;
-	out.slopeX = sx; out.slopeZ = sz;
-	return out;
+	io[ 3 ] = dx; io[ 4 ] = dy; io[ 5 ] = dz; io[ 6 ] = sx; io[ 7 ] = sz;
+
+}
+
+// precomputed swell constants: Dx, Dz, k, omega, A, Q*A per wave
+const SWELL_N = SWELLS.length;
+const SWELL_C = new Float64Array( SWELL_N * 6 );
+for ( let i = 0; i < SWELL_N; i ++ ) {
+
+	const w = SWELLS[ i ];
+	const ang = w[ 0 ] * Math.PI / 180;
+	const k = 2 * Math.PI / w[ 1 ];
+	SWELL_C.set( [ Math.sin( ang ), - Math.cos( ang ), k, Math.sqrt( G * k ), w[ 2 ], w[ 3 ] * w[ 2 ] ], i * 6 );
 
 }
 

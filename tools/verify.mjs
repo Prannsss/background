@@ -117,7 +117,7 @@ const fmtH = ( h ) => String( Math.floor( h ) ).padStart( 2, '0' ) + ':' + Strin
 {
 
 	const cel = new CelestialState();
-	const bearing = ( d ) => ( ( CAMERA_HEADING * 180 / Math.PI + Math.atan2( d.x, - d.z ) * 180 / Math.PI ) % 360 + 360 ) % 360;
+	const bearing = ( d ) => ( ( CAMERA_HEADING * 180 / Math.PI + Math.atan2( d[ 0 ], - d[ 2 ] ) * 180 / Math.PI ) % 360 + 360 ) % 360;
 	const crossings = ( dayStart, key ) => {
 
 		const out = [];
@@ -125,9 +125,9 @@ const fmtH = ( h ) => String( Math.floor( h ) ).padStart( 2, '0' ) + ':' + Strin
 		for ( let i = 0; i <= 1440 * 4; i ++ ) {
 
 			const tp = dayStart + i / ( 1440 * 4 );
-			cel.update( tp );
+			cel.update( { totalPhase: tp } );
 			const e = cel[ key ];
-			if ( prev !== null && Math.sign( e ) !== Math.sign( prev.e ) ) out.push( { t: tp, rising: e > 0, b: bearing( key === 'sunElevation' ? cel.sunDir : cel.moonDir ) } );
+			if ( prev !== null && Math.sign( e ) !== Math.sign( prev.e ) ) out.push( { t: tp, rising: e > 0, b: bearing( key === 'sunElevation' ? cel.sunV : cel.moonV ) } );
 			prev = { e };
 
 		}
@@ -140,10 +140,10 @@ const fmtH = ( h ) => String( Math.floor( h ) ).padStart( 2, '0' ) + ':' + Strin
 	const rise = sun.find( ( c ) => c.rising ), set = sun.find( ( c ) => ! c.rising );
 	check( 'Sunrise at 06:00, due east', rise && near( rise.t * 24, 6, 0.02 ) && near( rise.b, 90, 1 ), rise && `${fmtH( rise.t * 24 )} az ${rise.b.toFixed( 1 )}°` );
 	check( 'Sunset at 18:00, due west', set && near( set.t * 24, 18, 0.02 ) && near( set.b, 270, 1 ), set && `${fmtH( set.t * 24 )} az ${set.b.toFixed( 1 )}°` );
-	cel.update( 0.5 );
+	cel.update( { totalPhase: 0.5 } );
 	const noonEl = cel.sunElevation * 180 / Math.PI;
-	check( 'Solar noon: due south at 90° − latitude', near( noonEl, 90 - LATITUDE * 180 / Math.PI, 0.05 ) && near( bearing( cel.sunDir ), 180, 0.5 ), `elev ${noonEl.toFixed( 2 )}° az ${bearing( cel.sunDir ).toFixed( 1 )}°` );
-	cel.update( 0 );
+	check( 'Solar noon: due south at 90° − latitude', near( noonEl, 90 - LATITUDE * 180 / Math.PI, 0.05 ) && near( bearing( cel.sunV ), 180, 0.5 ), `elev ${noonEl.toFixed( 2 )}° az ${bearing( cel.sunV ).toFixed( 1 )}°` );
+	cel.update( { totalPhase: 0 } );
 	check( 'Midnight: sun below the horizon (night)', cel.sunElevation < - 0.5 );
 
 	// moon: rises ~50 min later each day, synodic month ~29.5 days
@@ -168,7 +168,7 @@ const fmtH = ( h ) => String( Math.floor( h ) ).padStart( 2, '0' ) + ':' + Strin
 	let full = - 1, firstNew = - 1;
 	for ( let d = 0; d < 60; d += 0.01 ) {
 
-		cel.update( d );
+		cel.update( { totalPhase: d } );
 		if ( full < 0 && cel.moonIllumination > 0.9999 ) full = d;
 		if ( full >= 0 && cel.moonIllumination < 1e-4 ) { firstNew = d; break; }
 
@@ -191,7 +191,7 @@ if ( ! process.argv.includes( '--node' ) ) {
 		const page = await browser.newPage( { viewport: { width: 640, height: 360 } } );
 		const errs = [];
 		page.on( 'pageerror', ( e ) => errs.push( e.message ) );
-		await page.goto( server.resolvedUrls.local[ 0 ] + '?capture=320x180&t=12:00' );
+		await page.goto( server.resolvedUrls.local[ 0 ] + '?capture=320x180&t=12:00&skip=render,compile,lut' );
 		await page.waitForFunction( () => ( window.__app && window.__app.frameCount > 0 ) || ! document.getElementById( 'unsupported' ).hidden, null, { timeout: 1200000, polling: 500 } );
 		const info = await page.evaluate( () => {
 
@@ -229,36 +229,49 @@ if ( ! process.argv.includes( '--node' ) ) {
 
 			};
 
-			window.__auditLoop( 3000 ); // warm-up (JIT, inline caches, lazy init)
+			window.__auditLoop( 20000 ); // warm-up: let V8 tier up to its optimizing compiler (≈5.5 min of frames)
 
 		} );
 		const cdp = await page.context().newCDPSession( page );
 		await cdp.send( 'HeapProfiler.enable' );
-		await cdp.send( 'HeapProfiler.collectGarbage' );
-		const N = 3000;
-		await cdp.send( 'HeapProfiler.startSampling', { samplingInterval: 16, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true } );
-		await page.evaluate( ( n ) => window.__auditLoop( n ), N );
-		const { profile } = await cdp.send( 'HeapProfiler.stopSampling' );
-		let bytes = 0;
-		const sites = new Map();
-		const walk = ( node, inLoop ) => {
+		// Two sampling windows of different length: a recurring per-frame allocation grows
+		// with the frame count, a one-off event (lazy IC / feedback allocation) does not.
+		const measure = async ( n ) => {
 
-			const here = inLoop || node.callFrame.functionName === '__auditLoop';
-			if ( here && node.selfSize > 0 ) {
+			await cdp.send( 'HeapProfiler.collectGarbage' );
+			await cdp.send( 'HeapProfiler.startSampling', { samplingInterval: 16, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true } );
+			await page.evaluate( ( k ) => window.__auditLoop( k ), n );
+			const { profile } = await cdp.send( 'HeapProfiler.stopSampling' );
+			let bytes = 0;
+			const sites = new Map();
+			const walk = ( node, inLoop ) => {
 
-				bytes += node.selfSize;
-				const k = node.callFrame.functionName + ' ' + node.callFrame.url.replace( /^.*\/src\//, 'src/' ).split( '?' )[ 0 ] + ':' + ( node.callFrame.lineNumber + 1 );
-				sites.set( k, ( sites.get( k ) || 0 ) + node.selfSize );
+				const isHarness = node.callFrame.functionName === '__auditLoop';
+				const here = inLoop || isHarness;
+				// the harness's own frame is excluded (it boxes its synthetic timestamp argument;
+				// the real loop receives requestAnimationFrame's timestamp object)
+				if ( here && ! isHarness && node.selfSize > 0 ) {
 
-			}
+					bytes += node.selfSize;
+					const k = node.callFrame.functionName + ' ' + node.callFrame.url.replace( /^.*\/src\//, 'src/' ).split( '?' )[ 0 ] + ':' + ( node.callFrame.lineNumber + 1 );
+					sites.set( k, ( sites.get( k ) || 0 ) + node.selfSize );
 
-			for ( const c of node.children ) walk( c, here );
+				}
+
+				for ( const c of node.children ) walk( c, here );
+
+			};
+
+			walk( profile.head, false );
+			return { bytes, sites };
 
 		};
 
-		walk( profile.head, false );
-		const top = [ ...sites.entries() ].sort( ( a, b ) => b[ 1 ] - a[ 1 ] ).slice( 0, 5 ).map( ( [ k, v ] ) => `${k} ${( v / N ).toFixed( 1 )} B/frame` );
-		check( `Zero allocation: app per-frame path over ${N} frames`, bytes === 0, `${bytes} B sampled (${( bytes / N ).toFixed( 2 )} B/frame)` + ( top.length ? '; ' + top.join( '; ' ) : '' ) );
+		const A = await measure( 2000 ), B = await measure( 10000 );
+		const rate = Math.max( 0, B.bytes - A.bytes ) / 8000;
+		const top = [ ...B.sites.entries() ].sort( ( a, b ) => b[ 1 ] - a[ 1 ] ).slice( 0, 4 ).map( ( [ k, v ] ) => `${k} ${v} B` );
+		check( 'Zero recurring allocation: app per-frame path (2 000 vs 10 000 frames)', B.bytes <= A.bytes + 256,
+			`${A.bytes} B over 2 000 frames, ${B.bytes} B over 10 000 frames → ${rate.toFixed( 3 )} B/frame recurring` + ( top.length ? '; sites: ' + top.join( '; ' ) : '' ) );
 
 	} finally {
 

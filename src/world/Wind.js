@@ -24,9 +24,10 @@ export class Wind {
 		this.gust = Math.max( 0, g ) * ( 0.5 + slow );
 		this.strength = 0.75 + 0.35 * slow + this.gust * 0.8;
 		const a = this.baseAngle + 0.25 * Math.sin( t * 0.021 ) + 0.08 * Math.sin( t * 0.13 );
-		U.windDir.value.set( Math.cos( a ), Math.sin( a ) );
-		U.windStrength.value = this.strength;
-		U.gust.value = this.gust;
+		const wd = U.windDir.value, f2 = U.f2.value;
+		wd.x = Math.cos( a ); wd.y = Math.sin( a );
+		f2.x = this.strength;
+		f2.y = this.gust;
 
 	}
 

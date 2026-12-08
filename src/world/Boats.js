@@ -243,7 +243,7 @@ export class Boats {
 		this.group.name = 'Boats';
 		this.boats = [];
 		this.wakeData = uniformArray( new Array( MAX_BOATS ).fill( 0 ).map( () => new THREE.Vector4( 1e7, 1e7, 0, 1 ) ), 'vec4' ); // x, z, speed, heading
-		this.wake = { x: 0, y: 0, z: 0, slopeX: 0, slopeZ: 0 };
+		this.io = new Float64Array( 8 ); // sampleWaves in/out
 		this._tmp = { x: 0, z: 0 };
 
 		const material = this._material();
@@ -276,8 +276,9 @@ export class Boats {
 			const boat = {
 				mesh, cx: c.x, cz: c.z, ra: f.ra, rb: f.rb, rot: rnd() * Math.PI,
 				dir: rnd() < 0.5 ? 1 : - 1, phase0: rnd() * Math.PI * 2, speed: f.v, len: f.len,
-				pitch: 0, roll: 0, heave: 0
+				pitch: 0.5, roll: 0.5, heave: 0.5 // (non-integer init: double field representation)
 			};
+			boat.pitch = 0; boat.roll = 0; boat.heave = 0;
 			this._fitLoop( boat );
 			this.boats.push( boat );
 
@@ -345,38 +346,43 @@ export class Boats {
 
 		const t = app.clock.animTime;
 		const dt = app.clock.dt;
-		const w = this.wake;
+		const io = this.io;
 		const k = dt > 0 ? 1 - Math.exp( - dt * 2.5 ) : 0;
 
 		for ( let i = 0; i < this.boats.length; i ++ ) {
 
 			const b = this.boats[ i ];
-			const meanR = ( b.ra + b.rb ) * 0.5;
-			const a = b.phase0 + b.dir * t * b.speed / meanR;
-			const p = this._loopPoint( b, a, this._tmp );
-			const px = p.x, pz = p.z;
-			// heading = tangent of the loop
-			const q = this._loopPoint( b, a + b.dir * 0.002, this._tmp );
-			const hx = q.x - px, hz = q.z - pz;
-			const heading = Math.atan2( hx, hz ); // yaw so that local +Z points along travel
+			// position on the elliptical loop + analytic tangent (heading)
+			const a = b.phase0 + b.dir * t * b.speed / ( ( b.ra + b.rb ) * 0.5 );
+			const ca = Math.cos( b.rot ), sa = Math.sin( b.rot );
+			const ea = Math.cos( a ), eb = Math.sin( a );
+			const lx = ea * b.ra, lz = eb * b.rb;
+			const px = b.cx + lx * ca - lz * sa;
+			const pz = b.cz + lx * sa + lz * ca;
+			const tx = - eb * b.ra * b.dir, tz = ea * b.rb * b.dir;
+			const heading = Math.atan2( tx * ca - tz * sa, tx * sa + tz * ca ); // yaw: local +Z along travel
 
-			sampleWaves( px, pz, t, w );
+			io[ 0 ] = px; io[ 1 ] = pz; io[ 2 ] = t;
+			sampleWaves( io );
 			// hull integrates the surface: low-pass the response
 			const ch = Math.cos( heading ), sh = Math.sin( heading );
-			const slopeFwd = w.slopeX * sh + w.slopeZ * ch;
-			const slopeSide = w.slopeX * ch - w.slopeZ * sh;
+			const slopeFwd = io[ 6 ] * sh + io[ 7 ] * ch;
+			const slopeSide = io[ 6 ] * ch - io[ 7 ] * sh;
 			const targetPitch = - Math.atan( slopeFwd ) * 0.7;
 			const targetRoll = Math.atan( slopeSide ) * 0.8 + 0.06 * b.dir; // slight heel under sail
 			b.pitch += ( targetPitch - b.pitch ) * k;
 			b.roll += ( targetRoll - b.roll ) * k;
-			b.heave += ( w.y - b.heave ) * k;
+			b.heave += ( io[ 4 ] - b.heave ) * k;
 
+			// component-wise writes (no Vector3.set / Euler.set calls with double arguments)
 			const m = b.mesh;
-			m.position.set( px + w.x, b.heave - 0.25, pz + w.z );
-			m.rotation.set( b.pitch, heading, b.roll );
+			const mp = m.position, r = m.rotation;
+			mp.x = px + io[ 3 ]; mp.y = b.heave - 0.25; mp.z = pz + io[ 5 ];
+			r._x = b.pitch; r._y = heading; r._z = b.roll;
+			m.quaternion.setFromEuler( r, false );
 
 			const v = this.wakeData.array[ i ];
-			v.set( px, pz, b.speed, heading );
+			v.x = px; v.y = pz; v.z = b.speed; v.w = heading;
 
 		}
 
@@ -398,7 +404,7 @@ export class Boats {
 			const edge = along.mul( 0.354 ).add( len.mul( 0.15 ) );
 			const arms = exp( abs( across.sub( edge ) ).mul( - 1.2 ) );
 			const centre = exp( across.div( len.mul( 0.2 ).add( along.mul( 0.04 ) ) ).negate() ).mul( 0.8 );
-			const life = smoothstep( - len.mul( 0.5 ), 0, along ).mul( exp( along.div( d.z.mul( 55 ) ).negate() ) );
+			const life = smoothstep( len.mul( - 0.5 ), 0, along ).mul( exp( along.div( d.z.mul( 55 ) ).negate() ) );
 			const n = mx_noise_float( vec3( base.mul( 0.35 ), t.mul( 0.6 ) ) ).mul( 0.5 ).add( 0.5 );
 			foam = foam.add( max( arms, centre ).mul( life ).mul( smoothstep( 0.25, 0.75, n ) ).mul( 0.9 ) );
 

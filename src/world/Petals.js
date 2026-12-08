@@ -26,7 +26,7 @@ import { U } from '../render/Uniforms.js';
  * The CPU only writes two uniforms per frame (dt, camera position).
  */
 
-const COUNT = 900;
+const COUNT = 420;
 
 export class Petals {
 
@@ -34,9 +34,10 @@ export class Petals {
 
 		this.count = COUNT;
 		const cam = app.cameraBase;
-		this.uDt = uniform( 0 );
+		this.uSim = uniform( new THREE.Vector4() ); // x: dt, y: respawn seed (vec4: in-place CPU writes)
+		this.uDt = this.uSim.x;
 		this.uCam = uniform( new THREE.Vector3( cam.x, cam.y, cam.z ) );
-		this.uSeed = uniform( 0 );
+		this.uSeed = this.uSim.y;
 
 		const pos = instancedArray( COUNT, 'vec4' ); // xyz, size
 		const vel = instancedArray( COUNT, 'vec4' ); // xyz, phase
@@ -53,7 +54,7 @@ export class Petals {
 			const r2 = hash( i.mul( 3 ).add( s.mul( 104729 ) ).add( 1 ) );
 			const r3 = hash( i.mul( 7 ).add( s.mul( 1299709 ) ).add( 2 ) );
 			const r4 = hash( i.mul( 11 ).add( s.mul( 15485863 ) ).add( 3 ) );
-			const depth = float( 0.6 ).add( r1.mul( r1 ).mul( r1 ).mul( 45.0 ) ); // metres in front
+			const depth = float( 2.2 ).add( r1.mul( r1 ).mul( 45.0 ) ); // metres in front (a few pass close to the lens)
 			const halfW = depth.mul( 0.9 ).add( 1.0 );
 			// upwind respawn: start just outside the left edge of the view (wind blows left -> right)
 			const x = mix( r2.mul( 2 ).sub( 1 ).mul( halfW ), halfW.negate().sub( r4.mul( 3.0 ) ), upwind );
@@ -66,7 +67,7 @@ export class Petals {
 
 			const i = float( instanceIndex );
 			const p = spawn( i, float( 0.123 ), float( 0 ) );
-			const size = hash( i.add( 77 ) ).mul( 0.016 ).add( 0.022 );
+			const size = hash( i.add( 77 ) ).mul( 0.012 ).add( 0.02 );
 			pos.element( instanceIndex ).assign( vec4( p, size ) );
 			vel.element( instanceIndex ).assign( vec4( 0.8, 0, 0.3, hash( i.add( 5 ) ).mul( 100 ) ) );
 			const ax = normalize( vec3( hash( i.add( 11 ) ), hash( i.add( 12 ) ), hash( i.add( 13 ) ) ).sub( 0.5 ) );
@@ -226,8 +227,9 @@ export class Petals {
 
 		}
 
-		this.uDt.value = app.clock.dt;
-		this.uSeed.value = ( app.frameCount % 997 ) * 0.618;
+		const sim = this.uSim.value;
+		sim.x = app.clock.dt;
+		sim.y = ( app.frameCount % 997 ) * 0.618;
 		app.renderer.compute( this.updateNode );
 
 	}
